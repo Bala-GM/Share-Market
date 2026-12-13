@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Market Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef2f6;--sf:#fff;--tx:#14202e;--mu:#5d6b7b;--ln:#d8e0e8;--up:#0a7d4f;--dn:#c2302b;--ac:#1d4ed8;--acbg:#e3ebfd;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1620;--sf:#16212e;--tx:#e6edf5;--mu:#93a3b5;--ln:#26364a;--up:#3ddc97;--dn:#ff7b72;--ac:#7aa2ff;--acbg:#1f2f52;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1620;--sf:#16212e;--tx:#e6edf5;--mu:#93a3b5;--ln:#26364a;--up:#3ddc97;--dn:#ff7b72;--ac:#7aa2ff;--acbg:#1f2f52;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:400 15px/1.5 "IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:980px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
+h1{font-size:22px;margin:0;font-weight:600}
+h2{font-size:16px;margin:0 0 10px;font-weight:600}
+.pill{display:inline-flex;gap:8px;align-items:center;font-size:13px;color:var(--mu)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--up)}
+.paused .dot{background:var(--mu)}
+.live .dot{animation:p 1.6s infinite}
+@keyframes p{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.live .dot{animation:none}}
+button,input,select{font:inherit;color:var(--tx)}
+button{background:var(--sf);border:1px solid var(--ln);border-radius:8px;padding:6px 12px;cursor:pointer}
+button.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+input,select{background:var(--bg);border:1px solid var(--ln);border-radius:8px;padding:6px 10px;min-width:0}
+.card{background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:16px;margin-bottom:16px}
+.idx{display:flex;flex-wrap:wrap;gap:24px;align-items:baseline}
+.big{font-size:30px;font-weight:600}
+.wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:560px}
+th{font-weight:500;color:var(--mu);font-size:13px;text-align:right;padding:6px 8px;border-bottom:1px solid var(--ln)}
+td{padding:9px 8px;text-align:right;border-bottom:1px solid var(--ln)}
+th:first-child,td:first-child{text-align:left}
+tr:last-child td{border-bottom:0}
+.sym{font-weight:600}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.fu{background:color-mix(in srgb,var(--up) 22%,transparent)}
+.fd{background:color-mix(in srgb,var(--dn) 22%,transparent)}
+td.px{cursor:text;transition:background .6s}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row input{width:110px}
+.x{border:0;background:none;color:var(--mu);padding:2px 6px}
+.muted{color:var(--mu);font-size:13px}
+ul{margin:0;padding-left:18px}
+li{margin:6px 0}
+#toasts{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));display:grid;gap:8px;z-index:5;max-width:300px}
+.toast{background:var(--ac);color:#fff;padding:10px 14px;border-radius:10px;font-size:14px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:760px){.grid2{grid-template-columns:1fr}}
+.ideas li b{font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Market Monitor</h1>
+  <div class="row">
+    <span class="pill live" id="status"><span class="dot"></span><span id="stxt">Demo feed, simulated prices</span></span>
+    <button id="pause" type="button">Pause</button>
+  </div>
+</header>
+
+<section class="card">
+  <div class="idx">
+    <div><div class="muted">Watchlist index (equal-weighted)</div><div class="big" id="idxv">–</div></div>
+    <div><div class="muted">Day change</div><div class="big" id="idxc">–</div></div>
+    <div><div class="muted">Holdings P&amp;L</div><div class="big" id="pnl">–</div></div>
+  </div>
+  <p class="muted" style="margin:10px 0 0">Prices here are simulated so you can try the layout and alerts. Click any price to type in a real one, and the app will track moves from there.</p>
+</section>
+
+<section class="card">
+  <h2>Watchlist</h2>
+  <div class="wrap"><table>
+    <thead><tr><th>Symbol</th><th>Price (₹)</th><th>Change</th><th>Trend</th><th>Alert</th><th></th></tr></thead>
+    <tbody id="wl"></tbody>
+  </table></div>
+  <form class="row" id="addf" style="margin-top:12px" onsubmit="return false">
+    <input id="ns" placeholder="Symbol, e.g. WIPRO" aria-label="Symbol" maxlength="14">
+    <input id="np" type="number" step="0.01" min="0" placeholder="Price" aria-label="Starting price">
+    <button class="pri" type="button" id="add">Add to watchlist</button>
+  </form>
+</section>
+
+<div class="grid2">
+  <section class="card">
+    <h2>Price alerts</h2>
+    <div class="row">
+      <select id="as" aria-label="Symbol"></select>
+      <select id="ad" aria-label="Direction"><option value="above">Rises above</option><option value="below">Falls below</option></select>
+      <input id="av" type="number" step="0.01" min="0" placeholder="₹ price" aria-label="Alert price">
+      <button class="pri" type="button" id="aadd">Set alert</button>
+    </div>
+    <ul id="al" style="margin-top:10px"></ul>
+    <p class="muted" id="alempty">No alerts yet. Set one and it will notify you here when the price crosses.</p>
+  </section>
+
+  <section class="card">
+    <h2>Holdings</h2>
+    <div class="row">
+      <select id="hs" aria-label="Symbol"></select>
+      <input id="hq" type="number" min="1" step="1" placeholder="Qty" aria-label="Quantity" style="width:80px">
+      <input id="hp" type="number" min="0" step="0.01" placeholder="Avg buy ₹" aria-label="Average buy price">
+      <button class="pri" type="button" id="hadd">Save holding</button>
+    </div>
+    <ul id="hl" style="margin-top:10px"></ul>
+    <p class="muted" id="hempty">Add what you own to see profit and loss update with each tick.</p>
+  </section>
+</div>
+
+<section class="card ideas">
+  <h2>Ideas to take this further</h2>
+  <ul>
+    <li><b>Real live prices.</b> Connect a broker API (Zerodha Kite, Upstox, Angel One) in a small script, or ask Claude Code to build a version that streams NSE data.</li>
+    <li><b>Smart alerts.</b> Alert on percentage moves, 52-week highs, or volume spikes, not just fixed prices.</li>
+    <li><b>Sector heatmap.</b> Group stocks by sector and colour them by day change to see where money is flowing.</li>
+    <li><b>Paper trading.</b> Practise buying and selling with virtual money and track your win rate before using real capital.</li>
+    <li><b>SIP and goal tracker.</b> Link holdings to goals such as "emergency fund" or "house down payment" and track progress.</li>
+    <li><b>Daily digest.</b> A morning summary of your watchlist with news headlines for the biggest movers.</li>
+    <li><b>Risk check.</b> Flag when one stock or sector is more than 25% of your portfolio.</li>
+  </ul>
+  <p class="muted">This is a learning tool, not investment advice.</p>
+</section>
+</main>
+<div id="toasts" aria-live="polite"></div>
+
+<script>
+(function(){
+var KEY="mm_state_v1";
+var DEF=[["RELIANCE",1280],["TCS",3900],["INFY",1850],["HDFCBANK",1720],["ICICIBANK",1300],["ITC",410],["SBIN",820],["TATAMOTORS",780]];
+var S={stocks:[],alerts:[],hold:{},paused:false};
+function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&o.stocks&&o.stocks.length){S=o;return}}}catch(e){}
+  S.stocks=DEF.map(function(d){return{s:d[0],open:d[1],p:d[1],h:[d[1]],f:0}})}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function $(id){return document.getElementById(id)}
+function money(n){return n.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})}
+function pct(n){return (n>=0?"+":"")+n.toFixed(2)+"%"}
+function cls(n){return n>=0?"up":"dn"}
+function toast(t){var d=document.createElement("div");d.className="toast";d.textContent=t;$("toasts").appendChild(d);setTimeout(function(){d.remove()},5000)}
+function spark(h,up){
+  var w=90,hh=24,mn=Math.min.apply(null,h),mx=Math.max.apply(null,h),r=(mx-mn)||1;
+  var pts=h.map(function(v,i){return (i/(Math.max(h.length-1,1))*w).toFixed(1)+","+(hh-2-((v-mn)/r)*(hh-4)).toFixed(1)}).join(" ");
+  return '<svg width="'+w+'" height="'+hh+'" viewBox="0 0 '+w+' '+hh+'" aria-hidden="true"><polyline fill="none" stroke="'+(up?"var(--up)":"var(--dn)")+'" stroke-width="1.6" points="'+pts+'"/></svg>';
+}
+function find(s){return S.stocks.filter(function(x){return x.s===s})[0]}
+function renderWL(){
+  var tb=$("wl");tb.textContent="";
+  S.stocks.forEach(function(x){
+    var ch=(x.p/x.open-1)*100,tr=document.createElement("tr");
+    var n=S.alerts.filter(function(a){return a.s===x.s}).length;
+    tr.innerHTML='<td class="sym"></td><td class="px" tabindex="0" title="Click to enter a real price"></td><td></td><td></td><td class="muted"></td><td><button class="x" aria-label="Remove">✕</button></td>';
+    var c=tr.children;
+    c[0].textContent=x.s;
+    c[1].textContent=money(x.p);
+    if(x.f){c[1].classList.add(x.f>0?"fu":"fd");x.f=0}
+    c[2].textContent=pct(ch);c[2].className=cls(ch);
+    c[3].innerHTML=spark(x.h,ch>=0);
+    c[4].textContent=n?n+" set":"–";
+    c[1].onclick=function(){edit(x,c[1])};
+    c[5].firstChild.onclick=function(){S.stocks=S.stocks.filter(function(y){return y!==x});S.alerts=S.alerts.filter(function(a){return a.s!==x.s});delete S.hold[x.s];save();full()};
+    tb.appendChild(tr);
+  });
+}
+function edit(x,td){
+  if(td.querySelector("input"))return;
+  var i=document.createElement("input");i.type="number";i.step="0.01";i.value=x.p;i.style.width="100px";
+  td.textContent="";td.appendChild(i);i.focus();i.select();
+  var done=false;
+  function fin(){if(done)return;done=true;var v=parseFloat(i.value);if(v>0){x.p=v;x.open=x.open||v;x.h.push(v);check(x);save()}renderAll()}
+  i.onblur=fin;i.onkeydown=function(e){if(e.key==="Enter")fin();if(e.key==="Escape"){done=true;renderAll()}};
+}
+function renderTop(){
+  var a=0,b=0;S.stocks.forEach(function(x){a+=x.p/x.open*100;b++});
+  var idx=b?a/b:100;$("idxv").textContent=idx.toFixed(2);
+  var c=idx-100;$("idxc").textContent=pct(c);$("idxc").className="big "+cls(c);
+  var tot=0,any=false;
+  Object.keys(S.hold).forEach(function(k){var x=find(k),h=S.hold[k];if(x){any=true;tot+=(x.p-h.avg)*h.q}});
+  $("pnl").textContent=any?(tot>=0?"+":"−")+"₹"+money(Math.abs(tot)):"–";
+  $("pnl").className="big "+(any?cls(tot):"");
+}
+function renderLists(){
+  var opts=S.stocks.map(function(x){return x.s});
+  ["as","hs"].forEach(function(id){var el=$(id),cur=el.value;el.textContent="";opts.forEach(function(o){var op=document.createElement("option");op.value=o;op.textContent=o;el.appendChild(op)});if(opts.indexOf(cur)>-1)el.value=cur});
+  var al=$("al");al.textContent="";
+  S.alerts.forEach(function(a,i){var li=document.createElement("li");li.textContent=a.s+" "+(a.d==="above"?"rises above ₹":"falls below ₹")+money(a.v)+" ";var b=document.createElement("button");b.className="x";b.textContent="Remove";b.onclick=function(){S.alerts.splice(i,1);save();renderAll()};li.appendChild(b);al.appendChild(li)});
+  $("alempty").style.display=S.alerts.length?"none":"";
+  var hl=$("hl");hl.textContent="";var keys=Object.keys(S.hold);
+  keys.forEach(function(k){var x=find(k),h=S.hold[k];if(!x)return;var p=(x.p-h.avg)*h.q,li=document.createElement("li");
+    var sp=document.createElement("span");sp.className=cls(p);sp.textContent=(p>=0?"+":"−")+"₹"+money(Math.abs(p));
+    li.textContent=k+": "+h.q+" shares at ₹"+money(h.avg)+" → ";li.appendChild(sp);li.appendChild(document.createTextNode(" "));
+    var b=document.createElement("button");b.className="x";b.textContent="Remove";b.onclick=function(){delete S.hold[k];save();renderAll()};li.appendChild(b);hl.appendChild(li)});
+  $("hempty").style.display=keys.length?"none":"";
+}
+function renderAll(){renderWL();renderTop();renderLists()}
+function full(){renderAll()}
+function check(x){
+  S.alerts=S.alerts.filter(function(a){
+    if(a.s!==x.s)return true;
+    var hit=a.d==="above"?x.p>=a.v:x.p<=a.v;
+    if(hit)toast(x.s+" is ₹"+money(x.p)+", "+(a.d==="above"?"above":"below")+" your ₹"+money(a.v)+" alert");
+    return !hit;
+  });
+}
+function tick(){
+  if(S.paused)return;
+  if(document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#wl"))return;
+  S.stocks.forEach(function(x){
+    var m=(Math.random()-0.5)*0.006,np=Math.max(1,x.p*(1+m));
+    np=Math.round(np*100)/100;x.f=np>x.p?1:np<x.p?-1:0;x.p=np;x.h.push(np);if(x.h.length>30)x.h.shift();check(x);
+  });
+  save();renderAll();
+}
+$("pause").onclick=function(){S.paused=!S.paused;$("pause").textContent=S.paused?"Resume":"Pause";$("status").className="pill "+(S.paused?"paused":"live");$("stxt").textContent=S.paused?"Paused":"Demo feed, simulated prices";save()};
+$("add").onclick=function(){
+  var s=$("ns").value.trim().toUpperCase().replace(/[^A-Z0-9&-]/g,""),p=parseFloat($("np").value);
+  if(!s||!(p>0)){toast("Enter a symbol and a starting price above zero.");return}
+  if(find(s)){toast(s+" is already on your watchlist.");return}
+  S.stocks.push({s:s,open:p,p:p,h:[p],f:0});$("ns").value="";$("np").value="";save();renderAll();
+};
+$("aadd").onclick=function(){var v=parseFloat($("av").value);if(!$("as").value||!(v>0)){toast("Pick a stock and enter an alert price.");return}
+  S.alerts.push({s:$("as").value,d:$("ad").value,v:v});$("av").value="";save();renderAll()};
+$("hadd").onclick=function(){var q=parseInt($("hq").value,10),p=parseFloat($("hp").value);if(!$("hs").value||!(q>0)||!(p>0)){toast("Enter quantity and average buy price.");return}
+  S.hold[$("hs").value]={q:q,avg:p};$("hq").value="";$("hp").value="";save();renderAll()};
+load();
+$("pause").textContent=S.paused?"Resume":"Pause";$("status").className="pill "+(S.paused?"paused":"live");if(S.paused)$("stxt").textContent="Paused";
+renderAll();setInterval(tick,2000);
+})();
+</script>
+</body>
+</html>
